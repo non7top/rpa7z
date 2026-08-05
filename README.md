@@ -1,0 +1,97 @@
+# Rpa7z
+
+A 7-Zip format plugin for Ren'Py `.rpa` archives. Once installed, 7-Zip can
+browse and extract `.rpa` files directly, with no separate Python script or
+command-line tool.
+
+Extract-only (no archive creation/update). Read-only by design, per the
+project's scope.
+
+## Supported formats
+
+- RPA-2.0, RPA-3.0, RPA-3.2, RPA-4.0, ALT-1.0
+
+Not supported: RPA-1.0 (a legacy paired `.rpi` index + headerless data file
+scheme, distinct from every later single-file format). Protocol-0 pickle
+indexes are also unsupported -- see `src/Pickle.h` for why that's a
+non-issue in practice.
+
+## Architecture
+
+Unlike some Ren'Py archive tools, this does **not** embed a Python
+interpreter to run `pickle.loads()` on the archive index. The RPA index is
+just a zlib-compressed pickle of a small, fixed value shape (a dict of
+filename -> `(offset, length, prefix)`), so `src/Pickle.cpp` implements a
+minimal, safe pickle-subset decoder instead: it only recognizes the opcodes
+needed to build that shape (ints, strings, bytes, tuples, lists, dicts) and
+rejects anything that would let a pickle stream construct or call arbitrary
+objects (`GLOBAL`, `REDUCE`, `BUILD`, ...) -- the same mechanism real
+`pickle.loads()` uses for its "don't unpickle untrusted data" warning. A
+maliciously crafted `.rpa` can make this decoder throw, but not run code.
+
+```
+src/
+  Pickle.cpp / .h        pickle-subset decoder (portable, no Windows/COM)
+  RpaArchive.cpp / .h    RPA header + index parsing, entry extraction (portable)
+  ArchiveHandler.cpp/.h  IInArchive COM implementation (adapts IInStream <-> RpaArchive)
+  DllExports.cpp         GetHandlerProperty / CreateObject plugin entry points
+  DllMain.cpp
+  Guids.cpp              GUID storage (see sdk/Abi.h)
+  sdk/Abi.h              7-Zip plugin ABI declarations (see THIRD_PARTY_NOTICES.md)
+  sdk/ComBase.h          minimal COM ref-counting helper
+third_party/miniz/       vendored zlib-header-aware inflate (tinfl), MIT
+tests/                   fixture generator + native end-to-end test
+```
+
+The portable core (`Pickle.cpp`, `RpaArchive.cpp`) has no Windows or COM
+dependency and is exercised directly by `tests/test_rpa.cpp` against real
+fixtures `tests/gen_fixtures.py` generates with Python's own `zlib`+`pickle`
+-- mirroring Ren'Py's actual archiver algorithm, across every pickle
+protocol Ren'Py could plausibly have used.
+
+## Building
+
+Needs mingw-w64 + cmake, which you probably don't have installed globally.
+`docker/build.sh` runs everything in a throwaway, non-root container instead:
+
+```
+docker/build.sh
+```
+
+This builds and runs the native pickle/RPA parser tests with the host
+compiler, then cross-compiles `build-win/Rpa7z.dll` with mingw-w64. The
+result is statically linked (`-static`) and stripped: its only DLL
+dependencies are `KERNEL32.dll`, `msvcrt.dll`, and `OLEAUT32.dll` -- every
+supported Windows install already has those, so there's nothing else to
+distribute alongside it. It comes out to roughly 250KB.
+
+If you have mingw-w64 and cmake installed directly:
+
+```
+cmake -S . -B build-native && cmake --build build-native && ctest --test-dir build-native
+cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build-win
+```
+
+CI (`.github/workflows/build.yml`) runs the same Docker-based build on every
+push and uploads `Rpa7z.dll` as a build artifact.
+
+## Installing
+
+Copy `Rpa7z.dll` into 7-Zip's `Formats` subfolder (next to `7z.dll`, inside
+your 7-Zip install directory -- typically `C:\Program Files\7-Zip\Formats\`;
+create the folder if it doesn't exist). Restart any open 7-Zip windows.
+`.rpa` files should now open directly in 7-Zip's file manager and be
+extractable from the command line (`7z.exe`) too.
+
+This is a Windows-only plugin: 7-Zip's DLL/COM plugin model is
+Windows-specific. It does not work with `p7zip`/`7zz` on Linux, which uses
+a different plugin mechanism.
+
+## Licensing
+
+Rpa7z's own code is MIT-licensed (see `LICENSE`). See
+`THIRD_PARTY_NOTICES.md` for the vendored miniz component and for why the
+7-Zip plugin ABI header (`src/sdk/Abi.h`) is an independently-authored
+reproduction of interoperability facts rather than a vendored copy of
+7-Zip's own (LGPL) SDK headers.

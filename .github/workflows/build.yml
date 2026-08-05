@@ -1,0 +1,40 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t rpa7z-build -f docker/Dockerfile docker
+
+      - name: Native tests + Windows cross-build
+        run: |
+          docker run --rm \
+            -u "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:/work" \
+            -w /work \
+            rpa7z-build \
+            bash -c '
+              set -euo pipefail
+              cmake -S . -B build-native
+              cmake --build build-native -j"$(nproc)"
+              ctest --test-dir build-native --output-on-failure
+
+              cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+              cmake --build build-win -j"$(nproc)"
+            '
+
+      - name: Upload Rpa7z.dll
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rpa7z-dll
+          path: build-win/Rpa7z.dll
+          if-no-files-found: error

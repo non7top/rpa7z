@@ -1,0 +1,4 @@
+LIBRARY Rpa7z
+EXPORTS
+  CreateObject
+  GetHandlerProperty
