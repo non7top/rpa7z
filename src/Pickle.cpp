@@ -40,6 +40,12 @@ ValuePtr Value::MakeDict() {
     return std::make_shared<Value>(Type::Dict);
 }
 
+ValuePtr Value::MakeCallable(std::string name) {
+    auto p = std::make_shared<Value>(Type::Callable);
+    p->bytesVal = std::move(name);
+    return p;
+}
+
 namespace {
 
 // Opcode bytes, from CPython's Lib/pickle.py.
@@ -70,6 +76,8 @@ enum : uint8_t {
     OP_GET = 'g',
     OP_BINBYTES = 'B',
     OP_SHORT_BINBYTES = 'C',
+    OP_GLOBAL = 'c',
+    OP_REDUCE = 'R',
     OP_PROTO = 0x80,
     OP_TUPLE1 = 0x85,
     OP_TUPLE2 = 0x86,
@@ -294,6 +302,31 @@ ValuePtr Decode(const uint8_t *data, size_t size) {
             case OP_BINBYTES8:
                 stack.push_back(Value::MakeBytes(r.Raw(r.U64LE())));
                 break;
+            case OP_GLOBAL: {
+                std::string module = r.Line();
+                std::string name = r.Line();
+                if ((module == "__builtin__" || module == "builtins") && name == "bytes")
+                    stack.push_back(Value::MakeCallable("bytes"));
+                else
+                    throw DecodeError(
+                        "pickle: unsupported GLOBAL " + module + "." + name +
+                        " (this decoder only allowlists __builtin__.bytes/builtins.bytes, "
+                        "used by Python 3 to represent b\"\" at protocol < 3)");
+                break;
+            }
+            case OP_REDUCE: {
+                auto args = pop();
+                auto callable = pop();
+                if (callable && callable->type == Type::Callable && callable->bytesVal == "bytes" &&
+                    args && args->type == Type::Tuple && args->items.empty()) {
+                    stack.push_back(Value::MakeBytes(std::string()));
+                } else {
+                    throw DecodeError(
+                        "pickle: unsupported REDUCE (this decoder only allows the argument-free "
+                        "bytes() call that Python 3 uses to represent b\"\" at protocol < 3)");
+                }
+                break;
+            }
             case OP_SHORT_BINUNICODE:
                 stack.push_back(Value::MakeStr(r.Raw(r.U8())));
                 break;

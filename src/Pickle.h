@@ -7,11 +7,23 @@
 // (offset, length, prefix) tuple.
 //
 // This is NOT a general pickle implementation. Opcodes that pickle.loads()
-// would use to construct or call arbitrary Python objects (GLOBAL, REDUCE,
-// BUILD, INST, NEWOBJ, ...) are simply not recognized -- the decoder can
-// only ever build the primitive tree of {Int, Bytes, Str, Tuple, List,
-// Dict} below, so a maliciously crafted .rpa cannot use this decoder to
-// execute code the way it could with real Python pickle.loads().
+// would use to construct or call arbitrary Python objects (BUILD, INST,
+// NEWOBJ, ...) are simply not recognized -- with one narrow, hardcoded
+// exception: GLOBAL + REDUCE is allowed *only* for the exact combination
+// `__builtin__.bytes()` / `builtins.bytes()` called with zero arguments,
+// which always and only produces an empty bytes object. That specific,
+// side-effect-free, argument-free construction is how Python 3's pickler
+// is forced to represent `b""` at protocol < 3 (bytes has no native
+// opcode before protocol 3), and real .rpa files hit this in practice
+// whenever they're built or repacked by a Python-3-run copy of a tool
+// that pins protocol 2 (e.g. rpatool), even though Ren'Py's own archiver
+// always writes the RPA index's `b""` prefix field this way. Anything
+// else passed to GLOBAL or REDUCE -- any other module/name, any non-empty
+// argument tuple -- is rejected, so this still can't be used to construct
+// or call anything else. Otherwise the decoder can only ever build the
+// primitive tree of {Int, Bytes, Str, Tuple, List, Dict} below, so a
+// maliciously crafted .rpa cannot use it to execute code the way it could
+// with real Python pickle.loads().
 //
 // Deliberately unsupported: pickle protocol 0's text-based opcodes (INT,
 // LONG, STRING, UNICODE, PUT/GET). No Python version Ren'Py has ever run
@@ -34,7 +46,7 @@
 
 namespace pickle {
 
-enum class Type { Int, Bytes, Str, Tuple, List, Dict };
+enum class Type { Int, Bytes, Str, Tuple, List, Dict, Callable };
 
 struct Value;
 using ValuePtr = std::shared_ptr<Value>;
@@ -43,7 +55,7 @@ struct Value {
     Type type;
 
     int64_t intVal = 0;
-    std::string bytesVal;                              // Bytes or Str payload
+    std::string bytesVal;                              // Bytes, Str, or Callable-name payload
     std::vector<ValuePtr> items;                        // Tuple or List
     std::vector<std::pair<ValuePtr, ValuePtr>> dictItems; // Dict, insertion order preserved
 
@@ -55,6 +67,7 @@ struct Value {
     static ValuePtr MakeTuple(std::vector<ValuePtr> v);
     static ValuePtr MakeList(std::vector<ValuePtr> v);
     static ValuePtr MakeDict();
+    static ValuePtr MakeCallable(std::string name); // only ever "bytes" -- see GLOBAL/REDUCE handling
 };
 
 class DecodeError : public std::runtime_error {
