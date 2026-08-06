@@ -1,5 +1,62 @@
 // Rpa7z.rc -- embeds the icon used both as the DLL's own resource icon
 // (so Explorer/registry DefaultIcon lookups against Rpa7z.dll,0 work) and,
-// via the installer, for the .rpa file association.
+// via the installer, for the .rpa file association -- plus a standard
+// VERSIONINFO resource so Explorer's Properties -> Details tab shows a
+// real file/product version instead of nothing.
+//
+// RPA7Z_VER_MAJOR/MINOR/PATCH come from CMake (see CMakeLists.txt), which
+// derives them from the same VERSION docker/build.sh computes via
+// `git describe`. The #ifndef defaults below only apply to an ad-hoc build
+// that skips CMake's version plumbing.
+//
+// The display string is built here from those same numeric macros via
+// stringizing, rather than threaded through as its own quoted-string
+// -D define: windres's command-line handling of a -D value containing
+// embedded quotes is unreliable (it produced "syntax error" on the VALUE
+// lines below), where plain numeric defines work fine.
 
 101 ICON "../assets/rpa7z.ico"
+
+#ifndef RPA7Z_VER_MAJOR
+  #define RPA7Z_VER_MAJOR 0
+#endif
+#ifndef RPA7Z_VER_MINOR
+  #define RPA7Z_VER_MINOR 0
+#endif
+#ifndef RPA7Z_VER_PATCH
+  #define RPA7Z_VER_PATCH 0
+#endif
+
+#define RPA7Z_STR(x) #x
+#define RPA7Z_XSTR(x) RPA7Z_STR(x)
+#define RPA7Z_VERSION_STRING \
+    RPA7Z_XSTR(RPA7Z_VER_MAJOR) "." RPA7Z_XSTR(RPA7Z_VER_MINOR) "." RPA7Z_XSTR(RPA7Z_VER_PATCH)
+
+1 VERSIONINFO
+ FILEVERSION RPA7Z_VER_MAJOR,RPA7Z_VER_MINOR,RPA7Z_VER_PATCH,0
+ PRODUCTVERSION RPA7Z_VER_MAJOR,RPA7Z_VER_MINOR,RPA7Z_VER_PATCH,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x2L // VFT_DLL
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Vladimir Berezhnoy"
+            VALUE "FileDescription", "Rpa7z -- Ren'Py .rpa format plugin for 7-Zip"
+            VALUE "FileVersion", RPA7Z_VERSION_STRING
+            VALUE "InternalName", "Rpa7z.dll"
+            VALUE "LegalCopyright", "Copyright (c) 2026 Vladimir Berezhnoy"
+            VALUE "OriginalFilename", "Rpa7z.dll"
+            VALUE "ProductName", "Rpa7z"
+            VALUE "ProductVersion", RPA7Z_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

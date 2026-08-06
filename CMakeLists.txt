@@ -8,6 +8,25 @@ set(CMAKE_C_STANDARD 11)
 
 set(MINIZ_DIR ${CMAKE_SOURCE_DIR}/third_party/miniz)
 
+# --- Version, for the DLL's VERSIONINFO resource ----------------------------
+# RPA7Z_VERSION is a display string, e.g. from `git describe` (docker/build.sh
+# passes it as -DRPA7Z_VERSION=...); it doesn't have to be a clean X.Y.Z. The
+# VERSIONINFO resource's numeric FILEVERSION/PRODUCTVERSION fields do have to
+# be plain integers, so pull out up to the first three, defaulting to 0.
+if (NOT DEFINED RPA7Z_VERSION)
+    set(RPA7Z_VERSION "0.0.0-dev")
+endif()
+string(REGEX MATCH "^v?([0-9]+)\\.([0-9]+)\\.([0-9]+)" RPA7Z_VERSION_MATCH "${RPA7Z_VERSION}")
+if (RPA7Z_VERSION_MATCH)
+    set(RPA7Z_VER_MAJOR "${CMAKE_MATCH_1}")
+    set(RPA7Z_VER_MINOR "${CMAKE_MATCH_2}")
+    set(RPA7Z_VER_PATCH "${CMAKE_MATCH_3}")
+else()
+    set(RPA7Z_VER_MAJOR 0)
+    set(RPA7Z_VER_MINOR 0)
+    set(RPA7Z_VER_PATCH 0)
+endif()
+
 # --- Vendored tinfl (zlib-header-aware inflate only) ------------------------
 add_library(tinfl OBJECT ${MINIZ_DIR}/miniz_tinfl.c)
 target_include_directories(tinfl PRIVATE ${MINIZ_DIR})
@@ -39,6 +58,11 @@ if (WIN32)
         src/Rpa7z.rc
     )
     target_include_directories(Rpa7z PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_compile_definitions(Rpa7z PRIVATE
+        RPA7Z_VER_MAJOR=${RPA7Z_VER_MAJOR}
+        RPA7Z_VER_MINOR=${RPA7Z_VER_MINOR}
+        RPA7Z_VER_PATCH=${RPA7Z_VER_PATCH}
+    )
     target_link_libraries(Rpa7z PRIVATE rpacore tinfl oleaut32 ole32)
     set_target_properties(Rpa7z PROPERTIES PREFIX "" OUTPUT_NAME "Rpa7z" SUFFIX ".dll")
 

@@ -61,7 +61,7 @@ docker/build.sh
 
 This builds and runs the native pickle/RPA parser tests with the host
 compiler, cross-compiles `build-win/Rpa7z.dll` with mingw-w64, and packages
-`installer/Rpa7zSetup.exe` with NSIS (also run from the same container --
+`installer/Rpa7zSetup-<version>.exe` with NSIS (also run from the same container --
 `makensis` is a portable tool, not a Windows-only one). The DLL is
 statically linked (`-static`) and stripped: its only DLL dependencies are
 `KERNEL32.dll`, `msvcrt.dll`, and `OLEAUT32.dll` -- every supported Windows
@@ -79,17 +79,23 @@ cmake --build build-win
 CI (`.github/workflows/build.yml`) runs the same Docker-based build on every
 push and uploads `Rpa7z.dll` as a build artifact. Pushing a `v*` tag runs
 `.github/workflows/release.yml` instead, which does the same build and
-publishes `Rpa7z.dll` + `Rpa7zSetup.exe` on a GitHub Release.
+publishes `Rpa7z.dll` + `Rpa7zSetup-<version>.exe` on a GitHub Release.
 
 ## Installing
 
-Grab `Rpa7zSetup.exe` from the [latest release](https://github.com/non7top/rpa7z/releases/latest)
+Grab `Rpa7zSetup-<version>.exe` from the [latest release](https://github.com/non7top/rpa7z/releases/latest)
 and run it (as admin -- it needs to write into `Program Files\7-Zip\`). It
-finds your 64-bit 7-Zip install via its own registry key, drops `Rpa7z.dll`
-into `Formats\`, and registers a per-user `.rpa` file association pointing
-at `7zFM.exe`, so double-clicking a `.rpa` opens it in 7-Zip's file manager.
+finds your 64-bit 7-Zip install via its own registry key and drops
+`Rpa7z.dll` into `Formats\` -- and only that file goes there; 7-Zip's own
+codec loader unconditionally tries to load *everything* in that folder, so
+nothing else this installer needs (the uninstaller, uninstall bookkeeping)
+lives there. Those live in their own `Program Files\Rpa7z\` instead.
+
+Optionally (it's a selectable component in the installer, checked by
+default), it registers a per-user `.rpa` file association pointing at
+`7zFM.exe`, so double-clicking a `.rpa` opens it in 7-Zip's file manager.
 An uninstaller is included (Windows Settings -> Apps, or run
-`Formats\Rpa7zUninstall.exe` directly).
+`Program Files\Rpa7z\Rpa7zUninstall.exe` directly).
 
 Alternatively, install by hand: copy `Rpa7z.dll` into 7-Zip's `Formats`
 subfolder (next to `7z.dll`, inside your 7-Zip install directory --

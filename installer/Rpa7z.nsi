@@ -20,12 +20,27 @@
 !ifndef VERSION
   !define VERSION "0.0.0-dev"
 !endif
+; VIProductVersion requires a strict X.X.X.X numeric quad -- unlike VERSION
+; above, which is a free-form display string (e.g. from `git describe`).
+; docker/build.sh derives and passes this separately.
+!ifndef VERSION_NUMERIC
+  !define VERSION_NUMERIC "0.0.0.0"
+!endif
 
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rpa7z"
 !define ASSOC_PROGID "Rpa7z.Archive"
 
 Name "Rpa7z ${VERSION}"
-OutFile "Rpa7zSetup.exe"
+; Versioned so multiple downloads don't collide/overwrite each other.
+; The plugin DLL itself keeps a fixed name (see SecMain) -- 7-Zip's
+; Formats\ folder convention doesn't care about the installer's name.
+OutFile "Rpa7zSetup-${VERSION}.exe"
+VIProductVersion "${VERSION_NUMERIC}"
+VIAddVersionKey "ProductName" "Rpa7z"
+VIAddVersionKey "FileDescription" "Rpa7z installer -- Ren'Py .rpa plugin for 7-Zip"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Vladimir Berezhnoy"
 Unicode True
 RequestExecutionLevel admin
 InstallDir "$PROGRAMFILES64\Rpa7z"
