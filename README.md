@@ -40,6 +40,7 @@ src/
   sdk/Abi.h              7-Zip plugin ABI declarations (see THIRD_PARTY_NOTICES.md)
   sdk/ComBase.h          minimal COM ref-counting helper
 third_party/miniz/       vendored zlib-header-aware inflate (tinfl), MIT
+installer/Rpa7z.nsi      NSIS installer (finds 7-Zip, places the DLL, sets up .rpa)
 tests/                   fixture generator + native end-to-end test
 ```
 
@@ -59,11 +60,13 @@ docker/build.sh
 ```
 
 This builds and runs the native pickle/RPA parser tests with the host
-compiler, then cross-compiles `build-win/Rpa7z.dll` with mingw-w64. The
-result is statically linked (`-static`) and stripped: its only DLL
-dependencies are `KERNEL32.dll`, `msvcrt.dll`, and `OLEAUT32.dll` -- every
-supported Windows install already has those, so there's nothing else to
-distribute alongside it. It comes out to roughly 250KB.
+compiler, cross-compiles `build-win/Rpa7z.dll` with mingw-w64, and packages
+`installer/Rpa7zSetup.exe` with NSIS (also run from the same container --
+`makensis` is a portable tool, not a Windows-only one). The DLL is
+statically linked (`-static`) and stripped: its only DLL dependencies are
+`KERNEL32.dll`, `msvcrt.dll`, and `OLEAUT32.dll` -- every supported Windows
+install already has those, so there's nothing else to distribute alongside
+it. It comes out to roughly 250KB; the installer, DLL included, to ~260KB.
 
 If you have mingw-w64 and cmake installed directly:
 
@@ -74,15 +77,27 @@ cmake --build build-win
 ```
 
 CI (`.github/workflows/build.yml`) runs the same Docker-based build on every
-push and uploads `Rpa7z.dll` as a build artifact.
+push and uploads `Rpa7z.dll` as a build artifact. Pushing a `v*` tag runs
+`.github/workflows/release.yml` instead, which does the same build and
+publishes `Rpa7z.dll` + `Rpa7zSetup.exe` on a GitHub Release.
 
 ## Installing
 
-Copy `Rpa7z.dll` into 7-Zip's `Formats` subfolder (next to `7z.dll`, inside
-your 7-Zip install directory -- typically `C:\Program Files\7-Zip\Formats\`;
-create the folder if it doesn't exist). Restart any open 7-Zip windows.
-`.rpa` files should now open directly in 7-Zip's file manager and be
-extractable from the command line (`7z.exe`) too.
+Grab `Rpa7zSetup.exe` from the [latest release](https://github.com/non7top/rpa7z/releases/latest)
+and run it (as admin -- it needs to write into `Program Files\7-Zip\`). It
+finds your 64-bit 7-Zip install via its own registry key, drops `Rpa7z.dll`
+into `Formats\`, and registers a per-user `.rpa` file association pointing
+at `7zFM.exe`, so double-clicking a `.rpa` opens it in 7-Zip's file manager.
+An uninstaller is included (Windows Settings -> Apps, or run
+`Formats\Rpa7zUninstall.exe` directly).
+
+Alternatively, install by hand: copy `Rpa7z.dll` into 7-Zip's `Formats`
+subfolder (next to `7z.dll`, inside your 7-Zip install directory --
+typically `C:\Program Files\7-Zip\Formats\`; create the folder if it
+doesn't exist) and restart any open 7-Zip windows. `.rpa` files are then
+extractable from 7-Zip's file manager (right-click -> 7-Zip) and the
+command line (`7z.exe`) without the double-click file association the
+installer sets up.
 
 This is a Windows-only plugin: 7-Zip's DLL/COM plugin model is
 Windows-specific. It does not work with `p7zip`/`7zz` on Linux, which uses

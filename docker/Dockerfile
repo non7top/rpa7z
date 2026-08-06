@@ -15,6 +15,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         cmake \
         mingw-w64 \
         python3 \
+        nsis \
+        git \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
