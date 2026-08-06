@@ -1,10 +1,16 @@
 ; Rpa7z.nsi -- installer for the Rpa7z 7-Zip plugin.
 ;
-; Finds a 64-bit 7-Zip install via its own registry key, copies Rpa7z.dll
-; into its Formats\ subfolder, and registers a per-user .rpa file
-; association pointing at 7zFM.exe. Requires admin elevation (Program
-; Files is not otherwise writable); the file association itself is HKCU
-; and would work without elevation, but the DLL placement doesn't.
+; Finds a 64-bit 7-Zip install via its own registry key and copies
+; Rpa7z.dll into its Formats\ subfolder -- and *only* that file goes into
+; Formats\. 7-Zip's own CCodecs::LoadDllsFromFolder() (in
+; CPP/7zip/UI/Common/LoadCodecs.cpp) enumerates every file in that
+; directory and unconditionally attempts to LoadLibrary() it, with no
+; extension filter at all -- so anything else placed there (an earlier
+; version of this installer put the uninstaller there) gets treated as a
+; broken codec and can throw a "Codec load error" at 7-Zip on every single
+; archive operation, not just .rpa ones. Everything that isn't the plugin
+; DLL itself -- the uninstaller, uninstall registry bookkeeping -- lives in
+; its own dedicated $INSTDIR instead.
 ;
 ; Built with: makensis -DVERSION=1.0.0 installer/Rpa7z.nsi
 ; (docker/build.sh passes VERSION automatically; see there for defaults)
@@ -22,12 +28,15 @@ Name "Rpa7z ${VERSION}"
 OutFile "Rpa7zSetup.exe"
 Unicode True
 RequestExecutionLevel admin
-InstallDir "" ; unused -- the real "install dir" is wherever 7-Zip already lives
+InstallDir "$PROGRAMFILES64\Rpa7z"
 
 !define MUI_ABORTWARNING
+!define MUI_ICON "..\assets\rpa7z.ico"
+!define MUI_UNICON "..\assets\rpa7z.ico"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE"
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -51,23 +60,34 @@ Function un.onInit
 FunctionEnd
 
 Section "Rpa7z plugin" SecMain
+  SectionIn RO ; required -- this is the actual plugin, everything else is bookkeeping/UX
+
   SetOutPath "$SevenZipPath\Formats"
   File "..\build-win\Rpa7z.dll"
-  WriteUninstaller "$SevenZipPath\Formats\Rpa7zUninstall.exe"
 
-  WriteRegStr HKCU "Software\Classes\.rpa" "" "${ASSOC_PROGID}"
-  WriteRegStr HKCU "Software\Classes\${ASSOC_PROGID}" "" "Ren'Py RPA Archive"
-  WriteRegStr HKCU "Software\Classes\${ASSOC_PROGID}\DefaultIcon" "" '"$SevenZipPath\7zFM.exe",0'
-  WriteRegStr HKCU "Software\Classes\${ASSOC_PROGID}\shell\open\command" "" '"$SevenZipPath\7zFM.exe" "%1"'
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+  SetOutPath "$INSTDIR"
+  WriteUninstaller "$INSTDIR\Rpa7zUninstall.exe"
 
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "Rpa7z (Ren'Py .rpa plugin for 7-Zip)"
-  WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$SevenZipPath\Formats\Rpa7zUninstall.exe"'
+  WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Rpa7zUninstall.exe"'
   WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "Vladimir Berezhnoy"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegDWORD HKLM "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINST_KEY}" "NoRepair" 1
 SectionEnd
+
+Section "Associate .rpa files with 7-Zip" SecAssoc
+  WriteRegStr HKCU "Software\Classes\.rpa" "" "${ASSOC_PROGID}"
+  WriteRegStr HKCU "Software\Classes\${ASSOC_PROGID}" "" "Ren'Py RPA Archive"
+  WriteRegStr HKCU "Software\Classes\${ASSOC_PROGID}\DefaultIcon" "" '"$SevenZipPath\Formats\Rpa7z.dll",0'
+  WriteRegStr HKCU "Software\Classes\${ASSOC_PROGID}\shell\open\command" "" '"$SevenZipPath\7zFM.exe" "%1"'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "The 7-Zip format plugin itself. Required."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAssoc} "Makes double-clicking a .rpa file open it in 7-Zip's file manager. Optional -- without this you can still open .rpa archives via 7-Zip's right-click menu or command line."
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
   ReadRegStr $SevenZipPath HKLM "SOFTWARE\7-Zip" "Path"
@@ -84,5 +104,6 @@ Section "Uninstall"
 
   DeleteRegKey HKLM "${UNINST_KEY}"
 
-  Delete "$SevenZipPath\Formats\Rpa7zUninstall.exe"
+  Delete "$INSTDIR\Rpa7zUninstall.exe"
+  RMDir "$INSTDIR"
 SectionEnd

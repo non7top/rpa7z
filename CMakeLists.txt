@@ -29,12 +29,14 @@ target_link_libraries(rpacore PRIVATE tinfl)
 
 # --- The 7-Zip plugin DLL itself (Windows only) -----------------------------
 if (WIN32)
+    enable_language(RC)
     add_library(Rpa7z MODULE
         src/DllMain.cpp
         src/DllExports.cpp
         src/Guids.cpp
         src/ArchiveHandler.cpp
         src/Rpa7z.def
+        src/Rpa7z.rc
     )
     target_include_directories(Rpa7z PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(Rpa7z PRIVATE rpacore tinfl oleaut32 ole32)

@@ -1,0 +1,5 @@
+// Rpa7z.rc -- embeds the icon used both as the DLL's own resource icon
+// (so Explorer/registry DefaultIcon lookups against Rpa7z.dll,0 work) and,
+// via the installer, for the .rpa file association.
+
+101 ICON "../assets/rpa7z.ico"
