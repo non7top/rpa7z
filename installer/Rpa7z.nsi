@@ -62,9 +62,39 @@ InstallDir "$PROGRAMFILES64\Rpa7z"
 
 Var SevenZipPath
 
+; 7-Zip's own registry value ends with a trailing backslash, so joining it
+; naively yields doubled separators ("C:\Program Files\7-Zip\\Formats").
+; Windows tolerates those, but they end up visible in the DefaultIcon
+; registry value, so trim it.
+!macro ReadSevenZipPath
+  ReadRegStr $SevenZipPath HKLM "SOFTWARE\7-Zip" "Path"
+  StrCpy $0 $SevenZipPath "" -1
+  StrCmp $0 "\" 0 +2
+    StrCpy $SevenZipPath $SevenZipPath -1
+!macroend
+
+; Ask the shell to rebuild its icon cache.
+;
+; Upgrades need this: the DefaultIcon value is the same string in every
+; version ("...\Formats\Rpa7z.dll",0), and the shell's icon cache keys on
+; that location string rather than on the DLL's contents -- so after an
+; upgrade that only changes the artwork, Explorer keeps drawing the
+; previous version's icon indefinitely. SHChangeNotify(SHCNE_ASSOCCHANGED)
+; announces that associations changed, but does not invalidate a cached
+; bitmap for an icon location that didn't change.
+;
+; "-show" is the switch on Windows 10/11 (verified); older releases used
+; "-ClearIconCache". Both are harmless no-ops where unrecognized, so try
+; each rather than branching on the OS version.
+!macro RefreshIconCache
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+  nsExec::Exec '"$SYSDIR\ie4uinit.exe" -show'
+  nsExec::Exec '"$SYSDIR\ie4uinit.exe" -ClearIconCache'
+!macroend
+
 Function .onInit
   SetRegView 64
-  ReadRegStr $SevenZipPath HKLM "SOFTWARE\7-Zip" "Path"
+  !insertmacro ReadSevenZipPath
   StrCmp $SevenZipPath "" 0 +3
     MessageBox MB_OK|MB_ICONSTOP "7-Zip (64-bit) was not found (no SOFTWARE\7-Zip registry key). Install 7-Zip from 7-zip.org first, then run this installer again."
     Abort
@@ -96,7 +126,14 @@ Section "Associate .rpa files with 7-Zip" SecAssoc
   WriteRegStr HKCU "Software\Classes\${ASSOC_PROGID}" "" "Ren'Py RPA Archive"
   WriteRegStr HKCU "Software\Classes\${ASSOC_PROGID}\DefaultIcon" "" '"$SevenZipPath\Formats\Rpa7z.dll",0'
   WriteRegStr HKCU "Software\Classes\${ASSOC_PROGID}\shell\open\command" "" '"$SevenZipPath\7zFM.exe" "%1"'
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+SectionEnd
+
+; Always runs last, whichever components were selected -- so the icon cache
+; is refreshed even on an upgrade where the association component is left
+; unchecked but an association from a previous install is still present
+; (and now pointing at a DLL whose artwork changed).
+Section "-post"
+  !insertmacro RefreshIconCache
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -105,7 +142,7 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
-  ReadRegStr $SevenZipPath HKLM "SOFTWARE\7-Zip" "Path"
+  !insertmacro ReadSevenZipPath
 
   Delete "$SevenZipPath\Formats\Rpa7z.dll"
 
@@ -115,7 +152,7 @@ Section "Uninstall"
   StrCmp $0 "${ASSOC_PROGID}" 0 +2
     DeleteRegKey HKCU "Software\Classes\.rpa"
   DeleteRegKey HKCU "Software\Classes\${ASSOC_PROGID}"
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+  !insertmacro RefreshIconCache
 
   DeleteRegKey HKLM "${UNINST_KEY}"
 
