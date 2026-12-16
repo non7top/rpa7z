@@ -2,39 +2,103 @@ name: Build
 
 on:
   push:
+    branches: [master]
   pull_request:
+    # `edited` because the predicted version below comes from the PR title.
+    types: [opened, synchronize, reopened, edited]
+    branches: [master]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      # The cosign dry run below mints a Fulcio cert through OIDC.
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
-      - name: Build image
-        run: docker build -t rpa7z-build -f docker/Dockerfile docker
+      - name: Record the checked-out commit
+        id: checked_out
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Native tests + Windows cross-build
+      - name: Predict next version
+        id: predict
+        if: github.event_name == 'pull_request'
+        uses: non7top/release-please-forecast@44fd4e55179855b4182292cf96fe7c6ce5bfe227 # v1.7.1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          post-comment: 'false'
+
+      # The forecast action leaves the tree on its own preview branch.
+      - name: Restore the merge result for the build
+        if: github.event_name == 'pull_request'
+        run: git checkout ${{ steps.checked_out.outputs.sha }}
+
+      - name: Compute artifact version
+        id: vars
+        env:
+          PREDICTED: ${{ steps.predict.outputs.version }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
-          docker run --rm \
-            -u "$(id -u):$(id -g)" \
-            -e HOME=/tmp \
-            -v "$PWD:/work" \
-            -w /work \
-            rpa7z-build \
-            bash -c '
-              set -euo pipefail
-              cmake -S . -B build-native
-              cmake --build build-native -j"$(nproc)"
-              ctest --test-dir build-native --output-on-failure
+          sha_short=${GITHUB_SHA:0:7}
+          echo "sha_short=$sha_short" >> "$GITHUB_OUTPUT"
+          if [ -n "$PREDICTED" ]; then
+            echo "version=${PREDICTED}-rc${PR}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$sha_short" >> "$GITHUB_OUTPUT"
+          fi
 
-              cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
-              cmake --build build-win -j"$(nproc)"
-            '
+      - name: Native tests, Windows cross-build and installer
+        run: docker/build.sh
+        env:
+          VERSION: ${{ steps.vars.outputs.version }}
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      # Proves the keyless sign/verify invocation in release.yml works before a real release runs it.
+      # Dependabot runs get no OIDC token.
+      - name: Cosign sign/verify dry run
+        if: github.actor != 'dependabot[bot]'
+        run: |
+          cosign sign-blob --yes --bundle build-win/Rpa7z.dll.cosign.bundle build-win/Rpa7z.dll
+          cosign verify-blob --bundle build-win/Rpa7z.dll.cosign.bundle \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            build-win/Rpa7z.dll
+          rm build-win/Rpa7z.dll.cosign.bundle
 
       - name: Upload Rpa7z.dll
-        uses: actions/upload-artifact@v4
+        id: upload-dll
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Rpa7z-dll
           path: build-win/Rpa7z.dll
+          retention-days: 14
+          archive: false
           if-no-files-found: error
+
+      - name: Upload the installer
+        id: upload-installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: installer/Rpa7zSetup-${{ steps.vars.outputs.version }}.exe
+          retention-days: 14
+          archive: false
+          if-no-files-found: error
+
+      - name: Comment download links on PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --body "Build ready for \`${{ steps.vars.outputs.sha_short }}\`:
+          - [Rpa7z.dll](${{ steps.upload-dll.outputs.artifact-url }})
+          - [Rpa7zSetup-${{ steps.vars.outputs.version }}.exe](${{ steps.upload-installer.outputs.artifact-url }}) (installer, unsigned)"

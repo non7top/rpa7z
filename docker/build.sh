@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo 0.0.0-dev)"
+VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo 0.0.0-dev)}"
 
 # VIProductVersion (NSIS) and VERSIONINFO's FILEVERSION/PRODUCTVERSION (the
 # DLL's .rc resource) both need a strict X.X.X.X numeric quad -- VERSION

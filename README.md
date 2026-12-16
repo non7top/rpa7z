@@ -77,9 +77,25 @@ cmake --build build-win
 ```
 
 CI (`.github/workflows/build.yml`) runs the same Docker-based build on every
-push and uploads `Rpa7z.dll` as a build artifact. Pushing a `v*` tag runs
-`.github/workflows/release.yml` instead, which does the same build and
-publishes `Rpa7z.dll` + `Rpa7zSetup-<version>.exe` on a GitHub Release.
+pull request and push to `master`, dry-runs the cosign signing, and uploads
+`Rpa7z.dll` and the installer as build artifacts.
+
+Releases come from release-please: merging its release PR tags the commit,
+and `.github/workflows/release.yml` then builds, attests, signs and uploads
+`Rpa7z.dll`, `Rpa7zSetup-<version>.exe`, `SHA256SUMS` and one
+`.cosign.bundle` per file.
+
+## Verifying a download
+
+Every release file has a GitHub build provenance attestation and a keyless
+cosign signature:
+
+```
+gh attestation verify Rpa7z.dll --repo non7top/rpa7z
+cosign verify-blob --bundle Rpa7z.dll.cosign.bundle --certificate-identity-regexp '^https://github\.com/non7top/rpa7z/\.github/workflows/release\.yml@.+$' --certificate-oidc-issuer https://token.actions.githubusercontent.com Rpa7z.dll
+```
+
+Releases up to v0.1.4 predate this and carry neither.
 
 ## Installing
 
