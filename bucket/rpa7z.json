@@ -1,0 +1,38 @@
+{
+    "version": "0.1.4",
+    "description": "7-Zip plugin that opens Ren'Py .rpa archives (extract only).",
+    "homepage": "https://github.com/non7top/rpa7z",
+    "license": "MIT",
+    "depends": "7zip",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/non7top/rpa7z/releases/download/v0.1.4/Rpa7z.dll",
+            "hash": "4e8b4409c7d63a83e51f4c6a7023284a591a0170bc5cceff41dd2c9bdfe84a6b"
+        }
+    },
+    "post_install": [
+        "$root = if ($global) { $globaldir } else { $scoopdir }",
+        "$formats = \"$root\\apps\\7zip\\current\\Formats\"",
+        "New-Item -ItemType Directory -Path $formats -Force | Out-Null",
+        "Copy-Item \"$dir\\Rpa7z.dll\" \"$formats\\Rpa7z.dll\" -Force"
+    ],
+    "uninstaller": {
+        "script": [
+            "$root = if ($global) { $globaldir } else { $scoopdir }",
+            "Remove-Item \"$root\\apps\\7zip\\current\\Formats\\Rpa7z.dll\" -Force -ErrorAction SilentlyContinue"
+        ]
+    },
+    "notes": "The plugin is copied into the Formats folder of the scoop 7zip app. A new 7zip version starts with an empty Formats folder, so run 'scoop uninstall rpa7z' and 'scoop install rpa7z' after 'scoop update 7zip'.",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/non7top/rpa7z/releases/download/v$version/Rpa7z.dll",
+                "hash": {
+                    "url": "https://github.com/non7top/rpa7z/releases/download/v$version/SHA256SUMS",
+                    "regex": "$sha256\\s+Rpa7z\\.dll"
+                }
+            }
+        }
+    }
+}
