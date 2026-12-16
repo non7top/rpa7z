@@ -8,7 +8,7 @@
 # None of the tools here need a resolvable /etc/passwd entry or a writable
 # $HOME, so this needs no extra setup for that to work.
 
-FROM debian:12-slim
+FROM debian:13-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
