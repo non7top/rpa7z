@@ -17,7 +17,8 @@ import sys
 import zlib
 
 
-def write_rpa3(path, files, key=0x42424242, version=b"RPA-3.0", proto=pickle.HIGHEST_PROTOCOL):
+def write_rpa3(path, files, key=0x42424242, version=b"RPA-3.0", proto=pickle.HIGHEST_PROTOCOL,
+               shared_lowercase=False):
     """files: list of (name, data) pairs.
 
     Always emits the real writer's 3-element (offset, length, b"") tuples.
@@ -40,6 +41,11 @@ def write_rpa3(path, files, key=0x42424242, version=b"RPA-3.0", proto=pickle.HIG
             offset = f.tell()
             f.write(data)
             index[name] = [(offset ^ key, len(data) ^ key, b"")]
+            if shared_lowercase:
+                # Same list object under a second key: the pickler memoizes it and
+                # emits a back-reference, which repacking tools produce for
+                # case-insensitive lookups.
+                index[name.lower()] = index[name]
 
         index_offset = f.tell()
         f.write(zlib.compress(pickle.dumps(index, proto)))
@@ -117,6 +123,21 @@ def main():
     # having to re-derive it.
     with open(os.path.join(out_dir, "manifest.txt"), "w", encoding="utf-8") as mf:
         for name, data in files:
+            mf.write("%s\t%d\t%d\n" % (name, len(data), zlib.crc32(data)))
+
+    mixed_case_files = [
+        ("Images/Room.png", b"R" * 300),
+        ("Script.rpyc", b"S" * 17),
+        ("lower.txt", b"L" * 5),
+    ]
+    write_rpa3(os.path.join(out_dir, "sample_rpa3_shared.rpa"), mixed_case_files, proto=2,
+               shared_lowercase=True)
+    expected = {}
+    for name, data in mixed_case_files:
+        expected[name] = data
+        expected[name.lower()] = data
+    with open(os.path.join(out_dir, "manifest_shared.txt"), "w", encoding="utf-8") as mf:
+        for name, data in expected.items():
             mf.write("%s\t%d\t%d\n" % (name, len(data), zlib.crc32(data)))
 
     print("wrote fixtures to", out_dir)
