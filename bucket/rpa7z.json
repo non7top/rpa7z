@@ -1,13 +1,13 @@
 {
-    "version": "0.1.4",
+    "version": "0.1.5",
     "description": "7-Zip plugin that opens Ren'Py .rpa archives (extract only).",
     "homepage": "https://github.com/non7top/rpa7z",
     "license": "MIT",
     "depends": "7zip",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/non7top/rpa7z/releases/download/v0.1.4/Rpa7z.dll",
-            "hash": "4e8b4409c7d63a83e51f4c6a7023284a591a0170bc5cceff41dd2c9bdfe84a6b"
+            "url": "https://github.com/non7top/rpa7z/releases/download/v0.1.5/Rpa7z.dll",
+            "hash": "18cfa25abbfd6e491f076e2cb1f9b0cf0152e065bbb7add9ce734149e6af9838"
         }
     },
     "post_install": [
