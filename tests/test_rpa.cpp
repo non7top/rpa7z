@@ -154,8 +154,15 @@ int main(int argc, char **argv) {
         }
     }
 
+    try {
+        TestArchive(dir + "/sample_rpa3_shared.rpa", LoadManifest(dir + "/manifest_shared.txt"));
+    } catch (const std::exception &e) {
+        std::cerr << "FAIL: sample_rpa3_shared.rpa: exception: " << e.what() << "\n";
+        failures++;
+    }
+
     if (failures == 0) {
-        std::cerr << "All RpaArchive/Pickle tests passed (" << files.size() << " archives, "
+        std::cerr << "All RpaArchive/Pickle tests passed (" << files.size() + 1 << " archives, "
                    << manifest.size() << " entries each).\n";
         return 0;
     }
