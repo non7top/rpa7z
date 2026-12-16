@@ -99,7 +99,20 @@ Releases up to v0.1.4 predate this and carry neither.
 
 ## Installing
 
-Grab `Rpa7zSetup-<version>.exe` from the [latest release](https://github.com/non7top/rpa7z/releases/latest)
+With [Scoop](https://scoop.sh):
+
+```
+scoop bucket add rpa7z https://github.com/non7top/rpa7z
+scoop install rpa7z
+```
+
+This installs 7-Zip from Scoop's main bucket if it is missing and copies the
+plugin into that copy's `Formats` folder. It does not touch a 7-Zip you
+installed another way; use the installer below for that. After `scoop update
+7zip`, run `scoop uninstall rpa7z` and `scoop install rpa7z` again, because a
+new 7-Zip version starts with an empty `Formats` folder.
+
+Or grab `Rpa7zSetup-<version>.exe` from the [latest release](https://github.com/non7top/rpa7z/releases/latest)
 and run it (as admin -- it needs to write into `Program Files\7-Zip\`). It
 finds your 64-bit 7-Zip install via its own registry key and drops
 `Rpa7z.dll` into `Formats\` -- and only that file goes there; 7-Zip's own
