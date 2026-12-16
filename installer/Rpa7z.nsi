@@ -30,6 +30,18 @@
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rpa7z"
 !define ASSOC_PROGID "Rpa7z.Archive"
 
+; SHChangeNotify constants (shlobj_core.h), spelled out because
+; System::Call only takes literal numbers and a bare "0" for the flags
+; argument gives no hint that it means SHCNF_IDLIST.
+!define SHCNE_ASSOCCHANGED 0x08000000
+!define SHCNF_IDLIST       0x0000
+!define SHCNF_FLUSH        0x1000
+; SHCNF_IDLIST | SHCNF_FLUSH. FLUSH makes the call block until the shell
+; has processed the notification, so the association/icon change has
+; actually taken effect by the time the installer exits rather than racing
+; it.
+!define SHCNF_IDLIST_FLUSH 0x1000
+
 Name "Rpa7z ${VERSION}"
 ; Versioned so multiple downloads don't collide/overwrite each other.
 ; The plugin DLL itself keeps a fixed name (see SecMain) -- 7-Zip's
@@ -87,7 +99,7 @@ Var SevenZipPath
 ; "-ClearIconCache". Both are harmless no-ops where unrecognized, so try
 ; each rather than branching on the OS version.
 !macro RefreshIconCache
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+  System::Call 'shell32::SHChangeNotify(i ${SHCNE_ASSOCCHANGED}, i ${SHCNF_IDLIST_FLUSH}, i 0, i 0)'
   nsExec::Exec '"$SYSDIR\ie4uinit.exe" -show'
   nsExec::Exec '"$SYSDIR\ie4uinit.exe" -ClearIconCache'
 !macroend
