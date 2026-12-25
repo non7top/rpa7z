@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/non7top/rpa7z/compare/v0.1.5...v0.1.6) (2026-12-25)
+
+
+### Dependencies
+
+* bump non7top/release-please-forecast ([1c4dbe3](https://github.com/non7top/rpa7z/commit/1c4dbe30b525ccbb41cf6ffccd6f0b5388ba2d6e))
+
 ## [0.1.5](https://github.com/non7top/rpa7z/compare/v0.1.4...v0.1.5) (2026-12-16)
 
 
